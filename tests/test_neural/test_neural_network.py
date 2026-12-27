@@ -164,3 +164,30 @@ class TestNeuralNetwork:
         train_sizes, train_scores, test_scores = learning_curve(network, X, y, train_sizes=train_sizes, cv=cv, scoring="accuracy")
 
         assert not np.isnan(train_scores).any() and not np.isnan(test_scores).any()
+
+    def test_fit_predict_multiclass_labels(self):
+        """Fit raw multiclass labels and predict in the original label space."""
+        X = np.eye(3)
+        y = np.array([10, 20, 30])
+        network = NeuralNetwork(bias=False, max_iters=0, random_state=SEED)
+        network.fit(X, y, init_weights=2 * np.eye(3).ravel())
+
+        np.testing.assert_array_equal(network.predict(X), y)
+        np.testing.assert_array_equal(network.classes_, y)
+        assert network.predicted_probs.shape == (3, 3)
+        np.testing.assert_allclose(network.predicted_probs.sum(axis=1), np.ones(3))
+
+        # Re-fitting with different raw labels must also refresh the class map.
+        y = np.array(["a", "b", "c"])
+        network.fit(X, y, init_weights=2 * np.eye(3).ravel())
+        np.testing.assert_array_equal(network.predict(X), y)
+        np.testing.assert_array_equal(network.classes_, y)
+
+    def test_fit_predict_multiclass_indicator(self):
+        """Retain indicator outputs for explicitly encoded multiclass inputs."""
+        X = np.eye(3)
+        y = np.eye(3, dtype=int)
+        network = NeuralNetwork(bias=False, max_iters=0, random_state=SEED)
+        network.fit(X, y, init_weights=2 * np.eye(3).ravel())
+
+        np.testing.assert_array_equal(network.predict(X), y)
