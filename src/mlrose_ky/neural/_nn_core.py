@@ -69,6 +69,7 @@ class _NNCore(_NNBase):
         self.output_activation: Optional[Callable] = None
         self.predicted_probs: np.ndarray = np.array([])
         self.fitness_curve: list[float] = []
+        self._decode_multiclass_labels = False
 
     def _validate(self):
         """Validate the model parameters."""
@@ -107,7 +108,7 @@ class _NNCore(_NNBase):
         y : np.ndarray
             Data labels.
         """
-        if not hasattr(self, "classes_"):
+        if self.is_classifier or not hasattr(self, "classes_"):
             self._label_binarizer = LabelBinarizer()
             self._label_binarizer.fit(y)
             self.classes_ = self._label_binarizer.classes_
@@ -121,7 +122,9 @@ class _NNCore(_NNBase):
         X : np.ndarray
             Feature dataset.
         y : np.ndarray, optional
-            Data labels. Length must be the same as X.
+            Data labels. Length must be the same as X. For classification,
+            a vector of multiclass labels is encoded internally; explicitly
+            encoded indicator matrices are also accepted.
         init_weights : np.ndarray, optional
             Initial weights for the algorithm. If None, random weights are used.
 
@@ -134,6 +137,12 @@ class _NNCore(_NNBase):
         self._validate_input(y)
 
         X, y = self._format_x_y_data(X, y)
+
+        # Raw multiclass labels need one output per class. Keep the existing
+        # binary and explicitly encoded indicator input conventions unchanged.
+        self._decode_multiclass_labels = self.is_classifier and y.shape[1] == 1 and len(self.classes_) > 2
+        if self._decode_multiclass_labels:
+            y = self._label_binarizer.transform(y.ravel())
 
         node_list = self._build_node_list(X, y, self.hidden_nodes, self.bias)
         num_nodes = self._calculate_state_size(node_list)
@@ -245,7 +254,9 @@ class _NNCore(_NNBase):
         Returns
         -------
         np.ndarray
-            Predicted data labels.
+            Predicted data labels. For raw multiclass labels, predictions
+            are returned in the original class label space. For indicator
+            inputs, predictions retain the indicator representation.
         """
         if np.shape(X)[1] != (self.node_list[0] - self.bias):
             raise ValueError(f"The number of columns in X must equal {self.node_list[0] - self.bias}, got {np.shape(X)[1]}.")
@@ -262,4 +273,6 @@ class _NNCore(_NNBase):
 
         self.predicted_probs = pp
 
+        if self._decode_multiclass_labels:
+            return self._label_binarizer.inverse_transform(y_pred)
         return y_pred
